@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bastion — Confidentialité &amp; gouvernance locale</title>
+  <meta name="description" content="Politique de confidentialité locale de Bastion : stockage SQLite sur disque, zéro télémétrie cloud, cookies techniques et contrôle complet de vos données.">
+  <meta name="theme-color" content="#08080a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --void: #08080a;
+      --night: #0e0f12;
+      --graphite: #14161b;
+      --graphite-hover: #191c23;
+      --line: rgba(244, 244, 240, 0.08);
+      --line-strong: rgba(244, 244, 240, 0.16);
+      --bone: #f4f4f0;
+      --mist: #a0a4ad;
+      --ash: #7d818b;
+      --emerald: #34d399;
+      --emerald-dim: rgba(52, 211, 153, 0.09);
+      --emerald-line: rgba(52, 211, 153, 0.28);
+      --cyan: #38bdf8;
+      --cyan-dim: rgba(56, 189, 248, 0.09);
+      --cyan-line: rgba(56, 189, 248, 0.28);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font-sans: "Geist", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+      --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --focus-ring: 0 0 0 2px var(--void), 0 0 0 4px var(--cyan);
+      --max: 1140px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+      background: var(--void);
+      color: var(--bone);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--void);
+      color: var(--bone);
+      line-height: 1.62;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(244, 244, 240, 0.022) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(244, 244, 240, 0.022) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 75% 55% at 50% 0%, #000 10%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 75% 55% at 50% 0%, #000 10%, transparent 100%);
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .skip-link {
+      position: absolute;
+      inset-inline-start: -9999px;
+      top: 0;
+      background: var(--bone);
+      color: var(--void);
+      padding: 0.65rem 1.1rem;
+      font-weight: 600;
+      border-radius: 8px;
+      z-index: 1000;
+      text-decoration: none;
+    }
+    .skip-link:focus { inset-inline-start: 1rem; top: 1rem; box-shadow: var(--focus-ring); outline: none; }
+    :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(8, 8, 10, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav-shell {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      text-decoration: none;
+      color: var(--bone);
+      font-weight: 600;
+      font-size: 1.05rem;
+      letter-spacing: -0.025em;
+    }
+    .brand svg { transition: transform 0.22s ease; }
+    .brand:hover svg { transform: scale(1.06); }
+
+    nav ul {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.2rem;
+      margin: 0;
+      padding: 0;
+    }
+    nav a {
+      color: var(--mist);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      padding: 0.38rem 0.7rem;
+      border-radius: 7px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+    nav a:hover, nav a[aria-current="page"] { color: var(--bone); background: rgba(244, 244, 240, 0.05); }
+
+    .header-actions { display: flex; align-items: center; gap: 0.65rem; }
+
+    .lang-bar {
+      display: inline-flex;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 2px;
+      background: var(--night);
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--ash);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 500;
+      padding: 0.28rem 0.5rem;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .lang-btn:hover { color: var(--bone); }
+    .lang-btn[aria-pressed="true"] { background: var(--graphite-hover); color: var(--bone); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.42rem 0.85rem;
+      border-radius: 9px;
+      font-family: var(--font-sans);
+      font-size: 0.84rem;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--line-strong);
+      color: var(--bone);
+      background: transparent;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .btn:hover { background: rgba(244, 244, 240, 0.05); border-color: rgba(244, 244, 240, 0.28); }
+    .btn-primary {
+      background: var(--bone);
+      color: var(--void);
+      border-color: transparent;
+      font-weight: 600;
+      padding: 0.65rem 1.2rem;
+      font-size: 0.9rem;
+    }
+    .btn-primary:hover { background: #e3e3dc; }
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 4rem 1.5rem 5.5rem;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--cyan);
+      display: block;
+      margin-bottom: 0.6rem;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.4vw, 3.1rem);
+      font-weight: 600;
+      letter-spacing: -0.038em;
+      line-height: 1.08;
+      margin: 0 0 1rem;
+      color: var(--bone);
+    }
+
+    .lead {
+      font-size: 1.05rem;
+      color: var(--mist);
+      margin: 0 0 2.4rem;
+      max-width: 660px;
+    }
+
+    /* Bandeau garanties */
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 3rem;
+    }
+    @media (max-width: 720px) { .facts { grid-template-columns: repeat(2, 1fr); } }
+    .fact {
+      background: var(--night);
+      padding: 1.15rem 1rem;
+    }
+    .fact-val {
+      font-family: var(--font-mono);
+      font-size: 0.98rem;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+    .fact-val.em { color: var(--emerald); }
+    .fact-val.cy { color: var(--cyan); }
+    .fact-lbl { font-size: 0.78rem; color: var(--ash); display: block; }
+
+    /* Clauses numérotées */
+    .clauses {
+      display: grid;
+      gap: 0;
+      border-top: 1px solid var(--line);
+    }
+    .clause {
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 1rem;
+      padding: 2rem 0;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 5.5rem;
+    }
+    @media (max-width: 580px) { .clause { grid-template-columns: 1fr; gap: 0.45rem; } }
+
+    .clause-num {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ash);
+      padding-top: 0.25rem;
+    }
+    .clause h2 {
+      font-size: 1.22rem;
+      font-weight: 600;
+      letter-spacing: -0.022em;
+      margin: 0 0 0.55rem;
+      color: var(--bone);
+    }
+    .clause p {
+      margin: 0 0 0.7rem;
+      color: var(--mist);
+      font-size: 0.95rem;
+    }
+    .clause p:last-child { margin-bottom: 0; }
+    .clause ul {
+      margin: 0.4rem 0 0;
+      padding-inline-start: 1.15rem;
+      color: var(--mist);
+      display: grid;
+      gap: 0.45rem;
+      font-size: 0.93rem;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      color: var(--bone);
+      background: var(--graphite);
+      border: 1px solid var(--line);
+      padding: 0.1rem 0.38rem;
+      border-radius: 5px;
+    }
+
+    .callout {
+      margin-top: 2.5rem;
+      padding: 1.2rem 1.35rem;
+      background: var(--night);
+      border: 1px solid var(--line-strong);
+      border-inline-start: 2px solid var(--cyan);
+      border-radius: var(--radius-sm);
+      font-size: 0.9rem;
+      color: var(--mist);
+    }
+    .callout strong { color: var(--bone); font-weight: 600; }
+
+    .end-actions {
+      margin-top: 2.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 2rem 1.5rem;
+      color: var(--ash);
+      font-size: 0.85rem;
+    }
+    .footer-inner {
+      max-width: var(--max);
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    .footer-links { display: flex; gap: 1.4rem; }
+    .footer-links a { color: var(--mist); text-decoration: none; }
+    .footer-links a:hover { color: var(--bone); }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Aller au contenu principal</a>
+
+  <header>
+    <div class="nav-shell">
+      <a class="brand" href="index.html">
+        <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 3L5 7.5V15.5C5 22.3 9.7 28.4 16 30C22.3 28.4 27 22.3 27 15.5V7.5L16 3Z" fill="#0e0f12" stroke="#38bdf8" stroke-width="2.1"/>
+          <path d="M11.5 16L14.5 19L20.5 12.5" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Bastion</span>
+      </a>
+
+      <nav aria-label="Navigation principale">
+        <ul>
+          <li><a href="index.html#features" data-i18n="navFeatures">Capacités</a></li>
+          <li><a href="index.html#sandbox" data-i18n="navDemo">Banc d’essai</a></li>
+          <li><a href="index.html#pipeline" data-i18n="navHow">Architecture</a></li>
+          <li><a href="confidentialite.html" aria-current="page" data-i18n="navPrivacy">Confidentialité</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-bar" role="group" aria-label="Langue">
+          <button type="button" class="lang-btn" data-lang="fr" aria-pressed="true">FR</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn" data-lang="ar" aria-pressed="false">AR</button>
+          <button type="button" class="lang-btn" data-lang="pt" aria-pressed="false">PT</button>
+        </div>
+        <a href="app.html" class="btn" data-i18n="navConsole">Console</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <span class="kicker" data-i18n="kicker">Confidentialité</span>
+    <h1 data-i18n="title">Vos données restent sur votre disque.</h1>
+    <p class="lead" data-i18n="lead">Bastion fonctionne selon un principe simple : aucun serveur cloud intermédiaire, aucun traceur publicitaire et une traçabilité intégralement locale.</p>
+
+    <section class="facts" aria-label="Engagements techniques">
+      <div class="fact">
+        <span class="fact-val em">0 octet</span>
+        <span class="fact-lbl" data-i18n="fact1">Télémétrie externe</span>
+      </div>
+      <div class="fact">
+        <span class="fact-val cy">SQLite</span>
+        <span class="fact-lbl" data-i18n="fact2">Base locale unique</span>
+      </div>
+      <div class="fact">
+        <span class="fact-val">HttpOnly</span>
+        <span class="fact-lbl" data-i18n="fact3">Cookie de session</span>
+      </div>
+      <div class="fact">
+        <span class="fact-val em">SHA-256</span>
+        <span class="fact-lbl" data-i18n="fact4">Chaînage d’audit</span>
+      </div>
+    </section>
+
+    <div class="clauses">
+      <section class="clause" id="local-storage">
+        <span class="clause-num">01</span>
+        <div>
+          <h2 data-i18n="c1t">Données enregistrées localement</h2>
+          <p data-i18n="c1p">Lorsque le serveur local est actif, Bastion enregistre exclusivement sur votre ordinateur les éléments nécessaires au fonctionnement de la console dans le fichier <code>bastion.db</code> :</p>
+          <ul>
+            <li data-i18n="c1l1">Comptes utilisateurs locaux (nom, adresse e-mail et empreinte hachée du mot de passe).</li>
+            <li data-i18n="c1l2">Règles de filtrage DLP et état du coupe-circuit <code>!STOP</code>.</li>
+            <li data-i18n="c1l3">Historique des actions soumises, décisions humaines et scores de risque associés.</li>
+            <li data-i18n="c1l4">Journal d’audit chaîné par empreintes <code>SHA-256</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="clause" id="no-telemetry">
+        <span class="clause-num">02</span>
+        <div>
+          <h2 data-i18n="c2t">Absence de télémétrie et de revente</h2>
+          <p data-i18n="c2p">Aucune requête analytique, publicitaire ou de diagnostic n’est transmise à un serveur distant. Vos prompts, résultats d’inspection et journaux ne sont ni collectés, ni partagés, ni vendus.</p>
+        </div>
+      </section>
+
+      <section class="clause" id="cookies">
+        <span class="clause-num">03</span>
+        <div>
+          <h2 data-i18n="c3t">Cookies et stockage du navigateur</h2>
+          <p data-i18n="c3p">Bastion utilise uniquement deux mécanismes strictement fonctionnels :</p>
+          <ul>
+            <li data-i18n="c3l1">Un cookie de session technique (<code>HttpOnly</code>) généré lors de la connexion pour maintenir l’accès à <code>app.html</code>.</li>
+            <li data-i18n="c3l2">La clé <code>bastion_lang</code> dans <code>localStorage</code> pour mémoriser la langue d’affichage choisie (FR, EN, AR ou PT).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="clause" id="fonts">
+        <span class="clause-num">04</span>
+        <div>
+          <h2 data-i18n="c4t">Ressources typographiques externes</h2>
+          <p data-i18n="c4p">En mode connecté, les feuilles de style des polices (<code>Geist</code>, <code>Geist Mono</code> et <code>Noto Sans Arabic</code>) sont chargées depuis Google Fonts. En l’absence de réseau, le navigateur bascule automatiquement sur ses polices système sans bloquer l’application.</p>
+        </div>
+      </section>
+
+      <section class="clause" id="integrity">
+        <span class="clause-num">05</span>
+        <div>
+          <h2 data-i18n="c5t">Portée du scellement SHA-256</h2>
+          <p data-i18n="c5p">Le chaînage SHA-256 rend détectable toute modification ou suppression ultérieure d’une ligne du journal d’audit. Il ne remplace toutefois pas le chiffrement complet de votre disque dur ni la sécurisation du compte système de votre ordinateur.</p>
+        </div>
+      </section>
+
+      <section class="clause" id="control">
+        <span class="clause-num">06</span>
+        <div>
+          <h2 data-i18n="c6t">Contrôle, export et suppression</h2>
+          <p data-i18n="c6p">Vous gardez le contrôle intégral de vos fichiers. Pour réinitialiser ou effacer définitivement vos données locales :</p>
+          <ul>
+            <li data-i18n="c6l1">Arrêtez <code>server.py</code>, puis sauvegardez ou supprimez le fichier <code>bastion.db</code> dans le dossier du projet.</li>
+            <li data-i18n="c6l2">Effacez les données du site dans votre navigateur pour supprimer le cookie de session, <code>bastion_lang</code> et le cache hors-ligne.</li>
+            <li data-i18n="c6l3">Si vous déployez Bastion en dehors de <code>127.0.0.1</code>, activez HTTPS et changez immédiatement les identifiants par défaut.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <div class="callout">
+      <strong data-i18n="noteTitle">Note de responsabilité</strong> —
+      <span data-i18n="noteBody">Bastion est un outil local de contrôle et de traçabilité. La personne qui l’installe et l’exploite demeure responsable des données soumises à ses assistants et de la protection de son poste.</span>
+    </div>
+
+    <div class="end-actions">
+      <a href="index.html" class="btn btn-primary" data-i18n="backHome">Retour à l’accueil</a>
+      <a href="app.html" class="btn" data-i18n="openConsole">Ouvrir la console</a>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span data-i18n="footerCopy">Bastion — Gouvernance et sécurité locale pour l’IA.</span>
+      <div class="footer-links">
+        <a href="index.html" data-i18n="navHome">Accueil</a>
+        <a href="app.html" data-i18n="navConsole">Console</a>
+        <a href="404.html">404</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const I18N = {
+        fr: {
+          dir: "ltr", docTitle: "Bastion — Confidentialité & gouvernance locale",
+          skip: "Aller au contenu principal",
+          navFeatures: "Capacités", navDemo: "Banc d’essai", navHow: "Architecture", navPrivacy: "Confidentialité", navConsole: "Console", navHome: "Accueil",
+          kicker: "Confidentialité", title: "Vos données restent sur votre disque.",
+          lead: "Bastion fonctionne selon un principe simple : aucun serveur cloud intermédiaire, aucun traceur publicitaire et une traçabilité intégralement locale.",
+          fact1: "Télémétrie externe", fact2: "Base locale unique", fact3: "Cookie de session", fact4: "Chaînage d’audit",
+          c1t: "Données enregistrées localement",
+          c1p: "Lorsque le serveur local est actif, Bastion enregistre exclusivement sur votre ordinateur les éléments nécessaires au fonctionnement de la console dans le fichier bastion.db :",
+          c1l1: "Comptes utilisateurs locaux (nom, adresse e-mail et empreinte hachée du mot de passe).",
+          c1l2: "Règles de filtrage DLP et état du coupe-circuit !STOP.",
+          c1l3: "Historique des actions soumises, décisions humaines et scores de risque associés.",
+          c1l4: "Journal d’audit chaîné par empreintes SHA-256.",
+          c2t: "Absence de télémétrie et de revente",
+          c2p: "Aucune requête analytique, publicitaire ou de diagnostic n’est transmise à un serveur distant. Vos prompts, résultats d’inspection et journaux ne sont ni collectés, ni partagés, ni vendus.",
+          c3t: "Cookies et stockage du navigateur",
+          c3p: "Bastion utilise uniquement deux mécanismes strictement fonctionnels :",
+          c3l1: "Un cookie de session technique (HttpOnly) généré lors de la connexion pour maintenir l’accès à app.html.",
+          c3l2: "La clé bastion_lang dans localStorage pour mémoriser la langue d’affichage choisie (FR, EN, AR ou PT).",
+          c4t: "Ressources typographiques externes",
+          c4p: "En mode connecté, les feuilles de style des polices (Geist, Geist Mono et Noto Sans Arabic) sont chargées depuis Google Fonts. En l’absence de réseau, le navigateur bascule automatiquement sur ses polices système sans bloquer l’application.",
+          c5t: "Portée du scellement SHA-256",
+          c5p: "Le chaînage SHA-256 rend détectable toute modification ou suppression ultérieure d’une ligne du journal d’audit. Il ne remplace toutefois pas le chiffrement complet de votre disque dur ni la sécurisation du compte système de votre ordinateur.",
+          c6t: "Contrôle, export et suppression",
+          c6p: "Vous gardez le contrôle intégral de vos fichiers. Pour réinitialiser ou effacer définitivement vos données locales :",
+          c6l1: "Arrêtez server.py, puis sauvegardez ou supprimez le fichier bastion.db dans le dossier du projet.",
+          c6l2: "Effacez les données du site dans votre navigateur pour supprimer le cookie de session, bastion_lang et le cache hors-ligne.",
+          c6l3: "Si vous déployez Bastion en dehors de 127.0.0.1, activez HTTPS et changez immédiatement les identifiants par défaut.",
+          noteTitle: "Note de responsabilité",
+          noteBody: "Bastion est un outil local de contrôle et de traçabilité. La personne qui l’installe et l’exploite demeure responsable des données soumises à ses assistants et de la protection de son poste.",
+          backHome: "Retour à l’accueil", openConsole: "Ouvrir la console",
+          footerCopy: "Bastion — Gouvernance et sécurité locale pour l’IA."
+        },
+        en: {
+          dir: "ltr", docTitle: "Bastion — Privacy & Local Governance",
+          skip: "Skip to main content",
+          navFeatures: "Capabilities", navDemo: "Testbench", navHow: "Architecture", navPrivacy: "Privacy", navConsole: "Console", navHome: "Home",
+          kicker: "Privacy", title: "Your data stays on your disk.",
+          lead: "Bastion follows one simple rule: no relay cloud server, no advertising trackers, and strictly local traceability.",
+          fact1: "External telemetry", fact2: "Single local database", fact3: "Session cookie", fact4: "Audit chaining",
+          c1t: "Data stored locally",
+          c1p: "When the local server runs, Bastion stores only what the console requires on your own machine inside bastion.db:",
+          c1l1: "Local user accounts (display name, email, and hashed password).",
+          c1l2: "DLP filtering rules and global !STOP kill-switch state.",
+          c1l3: "Submitted action history, human approvals, and risk scores.",
+          c1l4: "Chained audit ledger sealed with SHA-256 hashes.",
+          c2t: "No telemetry, no data resale",
+          c2p: "No analytics, advertising, or diagnostic requests are sent to remote servers. Your prompts, inspection verdicts, and logs are never collected, shared, or sold.",
+          c3t: "Cookies and browser storage",
+          c3p: "Bastion relies strictly on two functional items:",
+          c3l1: "One technical session cookie (HttpOnly) created on sign-in to keep access to app.html.",
+          c3l2: "The bastion_lang key in localStorage to remember your chosen display language (FR, EN, AR, or PT).",
+          c4t: "External font assets",
+          c4p: "When online, stylesheets for Geist, Geist Mono, and Noto Sans Arabic load from Google Fonts. Offline, the browser falls back cleanly to system fonts without blocking the app.",
+          c5t: "Scope of SHA-256 sealing",
+          c5p: "SHA-256 chaining makes tampering or deletion of past audit entries detectable. It does not replace full-disk encryption or securing your operating system account.",
+          c6t: "Control, export, and deletion",
+          c6p: "You retain full ownership of your files. To reset or permanently erase local data:",
+          c6l1: "Stop server.py, then back up or delete bastion.db inside the project folder.",
+          c6l2: "Clear site data in your browser to remove the session cookie, bastion_lang, and offline cache.",
+          c6l3: "If deploying Bastion beyond 127.0.0.1, enable HTTPS and immediately rotate default credentials.",
+          noteTitle: "Responsibility note",
+          noteBody: "Bastion is a local control and auditing utility. Whoever installs and operates it remains responsible for data sent to assistants and for securing the host device.",
+          backHome: "Back to home", openConsole: "Open console",
+          footerCopy: "Bastion — Local security and governance for AI."
+        },
+        ar: {
+          dir: "rtl", docTitle: "Bastion — الخصوصية والحوكمة المحلية",
+          skip: "الانتقال إلى المحتوى الرئيسي",
+          navFeatures: "القدرات", navDemo: "الاختبار", navHow: "البنية", navPrivacy: "الخصوصية", navConsole: "وحدة التحكم", navHome: "الرئيسية",
+          kicker: "الخصوصية", title: "بياناتك تبقى على قرصك فقط.",
+          lead: "يعمل باستيون وفق مبدأ بسيط: لا خادم سحابي وسيط، لا متتبعات إعلانية، وتتبع محلي بالكامل.",
+          fact1: "تتبع خارجي", fact2: "قاعدة محلية واحدة", fact3: "ملف جلسة تقني", fact4: "تسلسل التدقيق",
+          c1t: "البيانات المحفوظة محلياً",
+          c1p: "عند تشغيل الخادم المحلي، يحفظ باستيون حصرياً على جهازك ما يلزم لعمل وحدة التحكم داخل الملف bastion.db:",
+          c1l1: "حسابات المستخدمين المحليين (الاسم، البريد الإلكتروني، وبصمة كلمة المرور).",
+          c1l2: "قواعد التصفية DLP وحالة زر الإيقاف الطارئ !STOP.",
+          c1l3: "سجل العمليات المفحوصة، القرارات البشرية، ودرجات المخاطر.",
+          c1l4: "سجل تدقيق متسلسل ببصمات SHA-256.",
+          c2t: "انعدام التتبع والبيع",
+          c2p: "لا تُرسل أي طلبات تحليلية أو إعلانية أو تشخيصية إلى خوادم خارجية. لا تُجمع أوامرُك أو نتائجُ الفحص أو سجلاتك ولا تُباع ولا تُشارك.",
+          c3t: "ملفات الارتباط وتخزين المتصفح",
+          c3p: "يستخدم باستيون آليتين وظيفيتين فقط:",
+          c3l1: "ملف جلسة تقني (HttpOnly) يُنشأ عند تسجيل الدخول للحفاظ على الوصول إلى app.html.",
+          c3l2: "المفتاح bastion_lang في localStorage لتذكر لغة العرض المختارة (FR أو EN أو AR أو PT).",
+          c4t: "الخطوط الخارجية",
+          c4p: "عند الاتصال بالإنترنت تُحمَّل ملفات الخطوط (Geist و Geist Mono و Noto Sans Arabic) من Google Fonts. وعند انقطاع الشبكة يستخدم المتصفح خطوط النظام تلقائياً دون تعطيل التطبيق.",
+          c5t: "نطاق ختم SHA-256",
+          c5p: "يكشف تسلسل SHA-256 أي تعديل أو حذف لاحق لأي سجل تدقيق. لكنه لا يُغني عن تشفير القرص الكامل أو تأمين حساب نظام التشغيل.",
+          c6t: "التحكم والتصدير والحذف",
+          c6p: "تحتفظ بالتحكم الكامل بملفاتك. لإعادة التعيين أو الحذف النهائي للبيانات المحلية:",
+          c6l1: "أوقف server.py، ثم انسخ احتياطياً أو احذف الملف bastion.db من مجلد المشروع.",
+          c6l2: "امسح بيانات الموقع في المتصفح لإزالة ملف الجلسة والمفتاح bastion_lang والذاكرة المؤقتة.",
+          c6l3: "عند نشر باستيون خارج 127.0.0.1، فعّل HTTPS وغيّر بيانات الدخول الافتراضية فوراً.",
+          noteTitle: "ملاحظة مسؤولية",
+          noteBody: "باستيون أداة محلية للرقابة والتوثيق. يبقى من يثبّته ويشغّله مسؤولاً عن البيانات المقدمة للمساعدات وعن حماية جهازه.",
+          backHome: "العودة إلى الرئيسية", openConsole: "فتح وحدة التحكم",
+          footerCopy: "Bastion — الحوكمة والأمان المحلي للذكاء الاصطناعي."
+        },
+        pt: {
+          dir: "ltr", docTitle: "Bastion — Privacidade e Governança Local",
+          skip: "Ir para o conteúdo principal",
+          navFeatures: "Recursos", navDemo: "Bancada", navHow: "Arquitetura", navPrivacy: "Privacidade", navConsole: "Console", navHome: "Início",
+          kicker: "Privacidade", title: "Seus dados ficam no seu disco.",
+          lead: "O Bastion segue um princípio simples: nenhum servidor em nuvem intermediário, nenhum rastreador publicitário e rastreabilidade 100% local.",
+          fact1: "Telemetria externa", fact2: "Base local única", fact3: "Cookie de sessão", fact4: "Encadeamento",
+          c1t: "Dados gravados localmente",
+          c1p: "Com o servidor local ativo, o Bastion armazena exclusivamente no seu computador o necessário para o console no arquivo bastion.db:",
+          c1l1: "Contas locais de usuário (nome, e-mail e senha com hash).",
+          c1l2: "Regras de filtragem DLP e estado da parada global !STOP.",
+          c1l3: "Histórico de ações analisadas, aprovações humanas e pontuações de risco.",
+          c1l4: "Registro de auditoria encadeado por hashes SHA-256.",
+          c2t: "Zero telemetria ou revenda",
+          c2p: "Nenhuma requisição analítica, publicitária ou de diagnóstico é enviada para fora. Seus prompts, vereditos e logs nunca são coletados, compartilhados ou vendidos.",
+          c3t: "Cookies e armazenamento do navegador",
+          c3p: "O Bastion utiliza apenas dois recursos estritamente funcionais:",
+          c3l1: "Um cookie técnico de sessão (HttpOnly) criado no login para manter acesso ao app.html.",
+          c3l2: "A chave bastion_lang no localStorage para lembrar o idioma escolhido (FR, EN, AR ou PT).",
+          c4t: "Fontes externas",
+          c4p: "Quando conectado, as folhas de estilo de Geist, Geist Mono e Noto Sans Arabic são carregadas do Google Fonts. Offline, o navegador recorre automaticamente às fontes do sistema.",
+          c5t: "Alcance da selagem SHA-256",
+          c5p: "O encadeamento SHA-256 torna detectável qualquer alteração ou exclusão posterior no log de auditoria. Ele não substitui a criptografia de disco nem a segurança do sistema operacional.",
+          c6t: "Controle, exportação e exclusão",
+          c6p: "Você mantém controle total dos seus arquivos. Para redefinir ou apagar definitivamente seus dados locais:",
+          c6l1: "Pare o server.py e faça backup ou exclua o arquivo bastion.db na pasta do projeto.",
+          c6l2: "Limpe os dados do site no navegador para remover o cookie de sessão, bastion_lang e o cache offline.",
+          c6l3: "Ao expor o Bastion além de 127.0.0.1, ative HTTPS e troque imediatamente as credenciais padrão.",
+          noteTitle: "Nota de responsabilidade",
+          noteBody: "O Bastion é uma ferramenta local de controle e auditoria. Quem instala e opera o software permanece responsável pelos dados enviados aos assistentes e pela segurança da máquina.",
+          backHome: "Voltar ao início", openConsole: "Abrir console",
+          footerCopy: "Bastion — Governança e segurança local para IA."
+        }
+      };
+
+      function setLang(code) {
+        if (!I18N[code]) return;
+        const d = I18N[code];
+        document.documentElement.lang = code;
+        document.documentElement.dir = d.dir;
+        document.title = d.docTitle;
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+          const k = el.getAttribute("data-i18n");
+          if (d[k]) el.textContent = d[k];
+        });
+        document.querySelectorAll(".lang-btn").forEach(b => {
+          b.setAttribute("aria-pressed", b.getAttribute("data-lang") === code ? "true" : "false");
+        });
+        try { localStorage.setItem("bastion_lang", code); } catch {}
+      }
+
+      document.querySelectorAll(".lang-btn").forEach(btn => {
+        btn.addEventListener("click", () => setLang(btn.getAttribute("data-lang")));
+      });
+
+      try {
+        const saved = localStorage.getItem("bastion_lang");
+        if (saved && I18N[saved]) setLang(saved);
+      } catch {}
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
+    })();
+  </script>
+</body>
+</html>

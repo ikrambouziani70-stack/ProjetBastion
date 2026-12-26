@@ -1,0 +1,27 @@
+# Bases SQLite locales
+bastion.db
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+Bastion/data/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Secrets & environnement
+.env
+.env.*
+
+# Logs & exports temporaires
+*.log
+*.csv
+*.json
+!manifest.json
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,17 @@
+{
+  "name": "Bastion — Pare-feu local pour IA",
+  "short_name": "Bastion",
+  "description": "Gouvernance locale, filtrage DLP et journalisation SHA-256 pour assistants IA.",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#08080a",
+  "theme_color": "#08080a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
