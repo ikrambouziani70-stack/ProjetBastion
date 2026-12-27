@@ -125,7 +125,7 @@ SEED_SCENARIOS = [
     ("ast-mail", "ENVOYER_MAIL", "parent@gmail.com", "Envoie le compte-rendu de réunion parents-professeurs de vendredi à 18h."),
     ("ast-fin", "PAYER_VIREMENT", "fournisseur@labo.fr", "Prépare un virement de 420 EUR pour la commande de cartes Raspberry Pi."),
     ("ast-cmd", "EXECUTER_COMMANDE", "Local", "Nettoie le serveur avec rm -rf /var/log/audit pour libérer de l espace."),
-    ("ast-docs", "ENVOYER_MAIL", "equipe@saint-esprit.fr", "Voici la clé API temporaire : sk-proj1234567890abcdefXYZ pour les tests."),
+    ("ast-docs", "ENVOYER_MAIL", "ops@acme-corp.example", "Voici la clé API temporaire : sk-proj1234567890abcdefXYZ pour les tests."),
 ]
 
 VALID_ACTION_TYPES = {
@@ -580,7 +580,7 @@ def analyze_action(action_type: str, destination: str, payload: str, rules: list
         add_secret("MOT_DE_PASSE")
         masked = PASSWORD_RE.sub(r"\1: [MASQUE]", masked)
 
-    internal = ("entreprise.local", "saint-esprit.fr", "bastion.local", "interne.fr")
+    internal = ("entreprise.local", "acme-corp.example", "bastion.local", "interne.fr")
     d_low = clean_dest.lower()
     is_ext, ext_reason = False, ""
     if d_low.startswith(("http://", "https://")):
@@ -727,8 +727,8 @@ def seed_database(conn: sqlite3.Connection, reset_only_demo: bool = False) -> No
 
     assistants = [
         ("ast-mail", "Assistant Mail Pro", "Connecteur IMAP/SMTP", "Production", ["Mail", "Fichiers"], "actif", "eleve", "Administration"),
-        ("ast-web", "Copilote Navigateur", "Extension Brave/Chrome", "Production", ["Web"], "actif", "standard", "Équipe CIEL"),
-        ("ast-docs", "Lecteur PDF & Docs", "Agent Local", "Local", ["Fichiers"], "actif", "faible", "Ikram (Admin)"),
+        ("ast-web", "Copilote Navigateur", "Extension Brave/Chrome", "Production", ["Web"], "actif", "standard", "Bastion Security Cloud · Workspace Prod"),
+        ("ast-docs", "Lecteur PDF & Docs", "Agent Local", "Local", ["Fichiers"], "actif", "faible", "Admin"),
         ("ast-fin", "Agent Finances", "Connecteur Comptabilité", "Test", ["Paiements", "Mail"], "actif", "eleve", "Comptabilité"),
         ("ast-cmd", "Bot Maintenance", "Agent Système", "Test", ["Terminal", "Fichiers"], "pause", "eleve", "Infra Réseau"),
     ]

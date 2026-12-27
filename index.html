@@ -901,6 +901,107 @@
     .footer-links { display: flex; gap: 1.4rem; }
     .footer-links a { color: var(--mist); text-decoration: none; }
     .footer-links a:hover { color: var(--bone); }
+
+    /* === Design System 2026 (Bastion — AI Security Firewall) === */
+    body {
+      background-image:
+        linear-gradient(rgba(6, 182, 212, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(6, 182, 212, 0.06) 1px, transparent 1px);
+      background-size: 46px 46px;
+      position: relative;
+      overflow-x: hidden;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: -25%;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(760px circle at 18% 12%, rgba(6, 182, 212, 0.22), transparent 58%),
+        radial-gradient(640px circle at 82% 28%, rgba(16, 185, 129, 0.16), transparent 60%);
+      filter: blur(56px);
+      animation: heroDrift 14s ease-in-out infinite alternate;
+    }
+    @keyframes heroDrift {
+      from { transform: translate3d(-2%, -1%, 0) scale(1); }
+      to { transform: translate3d(3%, 4%, 0) scale(1.08); }
+    }
+    header, main, footer { position: relative; z-index: 1; }
+    header {
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    header.scrolled {
+      background: rgba(8, 10, 15, 0.9);
+      border-bottom-color: rgba(6, 182, 212, 0.28);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+    }
+    @keyframes titleShimmer {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    h1 {
+      background: linear-gradient(120deg, #f8fafc 15%, #22d3ee 45%, #34d399 75%, #f8fafc 95%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: titleShimmer 7s linear infinite;
+    }
+    .bento-card, .card, .hero-card {
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background-image: radial-gradient(
+        420px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(6, 182, 212, 0.16),
+        transparent 62%
+      );
+      transition: border-color 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+    }
+    .bento-card:hover, .card:hover, .hero-card:hover {
+      border-color: rgba(34, 211, 238, 0.48);
+      transform: translateY(-3px);
+      box-shadow: 0 16px 42px rgba(6, 182, 212, 0.14);
+    }
+    .btn-primary {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #06b6d4, #10b981);
+      border-color: rgba(34, 211, 238, 0.65);
+      box-shadow: 0 8px 28px rgba(6, 182, 212, 0.32);
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+    .btn-primary:active { transform: scale(0.96); }
+    .btn-primary::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 65%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+      transform: skewX(-22deg);
+      transition: left 0.55s ease;
+    }
+    .btn-primary:hover::after { left: 140%; }
+    .reveal-item {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal-item.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      body::after, h1 { animation: none !important; }
+      .reveal-item { opacity: 1 !important; transform: none !important; transition: none !important; }
+      .bento-card, .card, .hero-card, header, .btn-primary::after { transition: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -1769,6 +1870,38 @@
           err.textContent = I18N[lang].srvErr;
         }
       });
+      // Navbar glass densification on scroll
+      const headerEl = document.querySelector("header");
+      window.addEventListener("scroll", () => {
+        if (headerEl) headerEl.classList.toggle("scrolled", window.scrollY > 24);
+      }, { passive: true });
+
+      // Spotlight curseur sur les cartes Bento
+      document.addEventListener("mousemove", (ev) => {
+        const el = ev.target.closest(".bento-card, .card, .hero-card");
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${ev.clientX - rect.left}px`);
+        el.style.setProperty("--my", `${ev.clientY - rect.top}px`);
+      }, { passive: true });
+
+      // Scroll reveal stagger
+      if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const targets = document.querySelectorAll(".bento-card, section .section-head");
+        targets.forEach((el, idx) => {
+          el.classList.add("reveal-item");
+          el.style.transitionDelay = `${(idx % 4) * 55}ms`;
+        });
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        targets.forEach((el) => io.observe(el));
+      }
     })();
   </script>
 </body>

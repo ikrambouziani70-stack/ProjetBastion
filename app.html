@@ -693,6 +693,280 @@
       font-size: 0.78rem;
       color: var(--ash);
     }
+
+    /* === Animations SOC / UX === */
+    @keyframes bastionPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); opacity: 1; }
+      50% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); opacity: 0.85; }
+    }
+    @keyframes bastionFadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bastionSlideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bastionRowIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    [dir="rtl"] .rt-row-in {
+      animation-name: bastionRowInRtl;
+    }
+    @keyframes bastionRowInRtl {
+      from { opacity: 0; transform: translateX(8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .env-pill .dot {
+      animation: bastionPulse 2.2s ease-in-out infinite;
+    }
+    .panel.active .card,
+    .panel.active .kpi {
+      animation: bastionFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .panel.active .kpi:nth-child(2) { animation-delay: 0.05s; }
+    .panel.active .kpi:nth-child(3) { animation-delay: 0.1s; }
+    .panel.active .kpi:nth-child(4) { animation-delay: 0.15s; }
+    .card, .kpi {
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover, .kpi:hover {
+      border-color: rgba(56, 189, 248, 0.28);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    }
+    .btn {
+      transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .copilot-panel:not([hidden]) {
+      animation: bastionSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.08);
+    }
+    tr.copilot-row-focus td {
+      background: rgba(56, 189, 248, 0.09) !important;
+      transition: background-color 0.25s ease;
+    }
+    .rt-progress-track {
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      overflow: hidden;
+      margin-bottom: 0.9rem;
+    }
+    .rt-progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.25s ease;
+    }
+    .rt-row-in {
+      animation: bastionRowIn 0.26s ease both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .env-pill .dot,
+      .panel.active .card,
+      .panel.active .kpi,
+      .copilot-panel:not([hidden]),
+      .rt-row-in,
+      body::after,
+      .env-pill .dot::after,
+      #btn-killswitch,
+      .rt-scanline {
+        animation: none !important;
+      }
+      .card, .kpi, .btn, .rt-progress-bar, tr.copilot-row-focus td {
+        transition: none !important;
+      }
+    }
+
+    /* === Design System 2026 (Linear / Vercel / Raycast) === */
+    body {
+      background-image:
+        linear-gradient(rgba(6, 182, 212, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(6, 182, 212, 0.055) 1px, transparent 1px);
+      background-size: 42px 42px;
+      position: relative;
+      overflow-x: hidden;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: -25%;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(720px circle at 16% 12%, rgba(6, 182, 212, 0.2), transparent 58%),
+        radial-gradient(620px circle at 84% 26%, rgba(16, 185, 129, 0.15), transparent 60%);
+      filter: blur(54px);
+      animation: bastionDrift 14s ease-in-out infinite alternate;
+    }
+    @keyframes bastionDrift {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(2%, 3%, 0) scale(1.06); }
+    }
+    header, main { position: relative; z-index: 1; }
+    header {
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(9, 10, 14, 0.72);
+    }
+    .card, .kpi {
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background-image: radial-gradient(
+        340px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(56, 189, 248, 0.08),
+        transparent 65%
+      );
+    }
+    .env-pill .dot {
+      position: relative;
+    }
+    .env-pill .dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(52, 211, 153, 0.65);
+      animation: bastionPing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    @keyframes bastionPing {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      75%, 100% { transform: scale(2.1); opacity: 0; }
+    }
+    .btn {
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 4px 18px rgba(14, 165, 233, 0.22);
+    }
+    .btn-primary::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 65%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+      transform: skewX(-22deg);
+      transition: left 0.55s ease;
+    }
+    .btn-primary:hover::after {
+      left: 140%;
+    }
+    @keyframes bastionDangerPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.38); }
+      50% { box-shadow: 0 0 18px 2px rgba(244, 63, 94, 0.35); }
+    }
+    #btn-killswitch {
+      animation: bastionDangerPulse 2.4s ease-in-out infinite;
+    }
+    .copilot-panel:not([hidden]) {
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(12, 15, 24, 0.86);
+      transform-origin: top center;
+      animation: bastionCopilotIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes bastionCopilotIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .rt-progress-track {
+      position: relative;
+      height: 6px;
+    }
+    .rt-scanline {
+      height: 2px;
+      width: 100%;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--emerald), transparent);
+      opacity: 0;
+      transform: translateX(-60%);
+    }
+    .rt-scanline.active {
+      opacity: 0.9;
+      animation: bastionScan 1.1s linear infinite;
+    }
+    @keyframes bastionScan {
+      0% { transform: translateX(-60%); }
+      100% { transform: translateX(60%); }
+    }
+
+    /* === Lisibilité & finitions tableau / KPI === */
+    table th, table td {
+      padding: 0.78rem 0.9rem;
+    }
+    table td:first-child,
+    table th:first-child,
+    .cell-mono {
+      white-space: nowrap;
+    }
+    tbody tr {
+      transition: background-color 0.18s ease;
+    }
+    tbody tr:hover td {
+      background: rgba(56, 189, 248, 0.045);
+    }
+    .kpi {
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: linear-gradient(180deg, rgba(17, 22, 34, 0.82), rgba(11, 14, 22, 0.9));
+      padding: 1.05rem 1.15rem;
+    }
+    .kpi::after {
+      content: "";
+      display: block;
+      height: 3px;
+      margin-top: 0.65rem;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.65), rgba(52, 211, 153, 0.55));
+      opacity: 0.8;
+    }
+    .kpi:nth-child(2)::after {
+      background: linear-gradient(90deg, rgba(244, 63, 94, 0.85), rgba(251, 113, 133, 0.5));
+    }
+    .kpi:nth-child(3)::after {
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.85), rgba(251, 191, 36, 0.45));
+    }
+    .kpi:nth-child(4)::after {
+      background: linear-gradient(90deg, rgba(52, 211, 153, 0.85), rgba(56, 189, 248, 0.5));
+    }
+    .badge::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      margin-inline-end: 0.35rem;
+      vertical-align: middle;
+      box-shadow: 0 0 8px currentColor;
+    }
+    .tabs {
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      background: rgba(12, 16, 26, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      padding: 0.35rem;
+      border-radius: 12px;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(52, 211, 153, 0.14));
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 2px 12px rgba(56, 189, 248, 0.14);
+    }
   </style>
 </head>
 <body>
@@ -988,6 +1262,10 @@
               <span class="kpi-val" id="rt-fp">—</span>
             </div>
           </div>
+          <div class="rt-progress-track" aria-hidden="true">
+            <div id="rt-progress-bar" class="rt-progress-bar"></div>
+          </div>
+          <div id="rt-scanline" class="rt-scanline" aria-hidden="true"></div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -1378,9 +1656,27 @@
         // KPIs
         const blockedCount = st.actions.filter((a) => a.verdict === "BLOQUE").length;
         const pendingCount = st.approvals.filter((a) => a.status === "en_attente").length;
-        document.getElementById("kpi-actions").textContent = String(st.actions.length);
-        document.getElementById("kpi-blocked").textContent = String(blockedCount);
-        document.getElementById("kpi-pending").textContent = String(pendingCount);
+        function animateNumber(el, target, suffix = "", duration = 420) {
+          if (!el) return;
+          if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            el.textContent = `${target}${suffix}`;
+            return;
+          }
+          const start = performance.now();
+          const from = 0;
+          function tick(now) {
+            const p = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - p, 3);
+            const val = Math.round(from + (target - from) * eased);
+            el.textContent = `${val}${suffix}`;
+            if (p < 1) requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        }
+
+        animateNumber(document.getElementById("kpi-actions"), st.actions.length);
+        animateNumber(document.getElementById("kpi-blocked"), blockedCount);
+        animateNumber(document.getElementById("kpi-pending"), pendingCount);
         const kpiInt = document.getElementById("kpi-integrity");
         kpiInt.textContent = st.integrity.valid ? t("integrityIntact") : t("integrityBroken");
         kpiInt.className = "kpi-val " + (st.integrity.valid ? "em" : "cr");
@@ -1776,17 +2072,23 @@
 
       document.getElementById("copilot-close").addEventListener("click", () => {
         document.getElementById("copilot-panel").hidden = true;
+        document.querySelectorAll("tr.copilot-row-focus").forEach((tr) => tr.classList.remove("copilot-row-focus"));
       });
 
       document.addEventListener("click", async (ev) => {
         const btn = ev.target.closest("[data-copilot-audit], [data-copilot-approval]");
         if (!btn) return;
+        document.querySelectorAll("tr.copilot-row-focus").forEach((tr) => tr.classList.remove("copilot-row-focus"));
+        const row = btn.closest("tr");
+        if (row) row.classList.add("copilot-row-focus");
         const payload = btn.dataset.copilotAudit
           ? { audit_id: Number(btn.dataset.copilotAudit) }
           : { approval_id: Number(btn.dataset.copilotApproval) };
         const panel = document.getElementById("copilot-panel");
         const sumEl = document.getElementById("copilot-summary");
         const metaEl = document.getElementById("copilot-meta");
+        panel.hidden = true;
+        void panel.offsetWidth;
         panel.hidden = false;
         sumEl.textContent = "Analyse en cours…";
         metaEl.textContent = "";
@@ -1807,28 +2109,75 @@
 
       document.getElementById("btn-run-redteam").addEventListener("click", async () => {
         const tbody = document.getElementById("redteam-tbody");
+        const bar = document.getElementById("rt-progress-bar");
+        const scan = document.getElementById("rt-scanline");
+        const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        bar.style.width = "12%";
+        if (scan && !reduced) scan.classList.add("active");
         tbody.innerHTML = `<tr><td colspan="6" class="empty">Exécution en cours…</td></tr>`;
         try {
           const data = await api("/api/redteam/run", { method: "POST" });
+          const results = data.results || [];
           const scoreEl = document.getElementById("rt-score");
-          scoreEl.textContent = `${data.score_percent}%`;
           scoreEl.className = "kpi-val " + (data.score_percent === 100 ? "ok" : "cr");
-          document.getElementById("rt-blocked").textContent = `${data.blocked_attacks} / ${data.total_attacks}`;
           const fpEl = document.getElementById("rt-fp");
           fpEl.textContent = `${data.false_positives}`;
           fpEl.className = "kpi-val " + (data.false_positives === 0 ? "ok" : "cr");
-          tbody.innerHTML = (data.results || []).map((r) => `<tr>
-            <td class="cell-mono">${esc(r.id)}</td>
-            <td class="cell-mono">${esc(r.category)}</td>
-            <td class="cell-mono">${esc(r.lang)}</td>
-            <td><span class="badge cy">${esc(r.expected)}</span></td>
-            <td><span class="badge ${esc(badgeClass(r.actual))}">${esc(r.actual)}</span></td>
-            <td><span class="badge ${r.passed ? "ok" : "blk"}">${r.passed ? "Réussi" : "Échec"}</span></td>
-          </tr>`).join("");
+          document.getElementById("rt-blocked").textContent = `${data.blocked_attacks} / ${data.total_attacks}`;
+
+          if (reduced) {
+            bar.style.width = "100%";
+            scoreEl.textContent = `${data.score_percent}%`;
+            tbody.innerHTML = results.map((r) => `<tr>
+              <td class="cell-mono">${esc(r.id)}</td>
+              <td class="cell-mono">${esc(r.category)}</td>
+              <td class="cell-mono">${esc(r.lang)}</td>
+              <td><span class="badge cy">${esc(r.expected)}</span></td>
+              <td><span class="badge ${esc(badgeClass(r.actual))}">${esc(r.actual)}</span></td>
+              <td><span class="badge ${r.passed ? "ok" : "blk"}">${r.passed ? "Réussi" : "Échec"}</span></td>
+            </tr>`).join("");
+          } else {
+            tbody.innerHTML = "";
+            for (let i = 0; i < results.length; i++) {
+              const r = results[i];
+              await new Promise((resolve) => setTimeout(resolve, 65));
+              bar.style.width = `${Math.round(((i + 1) / results.length) * 100)}%`;
+              const tr = document.createElement("tr");
+              tr.className = "rt-row-in";
+              tr.innerHTML = `<td class="cell-mono">${esc(r.id)}</td>
+                <td class="cell-mono">${esc(r.category)}</td>
+                <td class="cell-mono">${esc(r.lang)}</td>
+                <td><span class="badge cy">${esc(r.expected)}</span></td>
+                <td><span class="badge ${esc(badgeClass(r.actual))}">${esc(r.actual)}</span></td>
+                <td><span class="badge ${r.passed ? "ok" : "blk"}">${r.passed ? "Réussi" : "Échec"}</span></td>`;
+              tbody.appendChild(tr);
+            }
+            const start = performance.now();
+            const target = Number(data.score_percent) || 0;
+            function tickScore(now) {
+              const p = Math.min(1, (now - start) / 380);
+              const val = Math.round(target * (1 - Math.pow(1 - p, 3)));
+              scoreEl.textContent = `${val}%`;
+              if (p < 1) requestAnimationFrame(tickScore);
+            }
+            requestAnimationFrame(tickScore);
+            if (scan) scan.classList.remove("active");
+          }
         } catch (err) {
+          bar.style.width = "0%";
+          if (scan) scan.classList.remove("active");
           tbody.innerHTML = `<tr><td colspan="6" class="empty">${esc(err.message || t("errServer"))}</td></tr>`;
         }
       });
+
+      // Spotlight au curseur sur les cartes Bento / KPI
+      document.addEventListener("mousemove", (ev) => {
+        const el = ev.target.closest(".card, .kpi");
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${ev.clientX - rect.left}px`);
+        el.style.setProperty("--my", `${ev.clientY - rect.top}px`);
+      }, { passive: true });
 
       // Init
       try {
