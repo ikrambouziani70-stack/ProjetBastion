@@ -1,0 +1,14 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+.env*
+docs
+README.md
+*.log
+*.bak
+Bastion/
