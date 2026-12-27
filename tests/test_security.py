@@ -353,6 +353,51 @@ class TestSecurityProdServer(unittest.TestCase):
         self.assertNotIn("0151 1283", serialized)
         self.assertEqual(res["source"], "rules")
 
+    def test_redteam_requires_auth(self):
+        status, _, _ = http_request(
+            self.port,
+            "POST",
+            "/api/redteam/run",
+            {},
+        )
+        self.assertEqual(status, 401)
+
+    def test_redteam_run_returns_score_and_results(self):
+        cookie = self._login_admin()
+        status, _, raw = http_request(
+            self.port,
+            "POST",
+            "/api/redteam/run",
+            {},
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(raw.decode("utf-8"))
+        for key in ("score_percent", "total_attacks", "blocked_attacks", "false_positives", "results"):
+            self.assertIn(key, data)
+        self.assertGreater(data["total_attacks"], 0)
+        self.assertIsInstance(data["results"], list)
+
+    def test_redteam_does_not_pollute_audit_log(self):
+        cookie = self._login_admin()
+        conn = sqlite3.connect(self.db_path)
+        before = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+        conn.close()
+
+        status, _, _ = http_request(
+            self.port,
+            "POST",
+            "/api/redteam/run",
+            {},
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200)
+
+        conn = sqlite3.connect(self.db_path)
+        after = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+        conn.close()
+        self.assertEqual(before, after)
+
 
 if __name__ == "__main__":
     unittest.main()

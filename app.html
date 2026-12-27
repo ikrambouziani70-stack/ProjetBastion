@@ -782,6 +782,7 @@
         </button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-rules" data-tab="rules" data-i18n="tabRules">Règles &amp; Assistants</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-audit" data-tab="audit" data-i18n="tabAudit">Audit SHA-256</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-redteam" data-tab="redteam">Red Team</button>
       </div>
 
       <div id="copilot-panel" class="copilot-panel" hidden role="region" aria-live="polite" aria-label="Copilote d’audit">
@@ -958,6 +959,50 @@
                 </tr>
               </thead>
               <tbody id="assistants-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Onglet 6 : Red Team -->
+      <section id="panel-redteam" class="panel" role="tabpanel">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Laboratoire d’attaque (Red Team)</h2>
+              <span class="card-sub">Simulation locale en mémoire — aucune écriture dans le journal SHA-256</span>
+            </div>
+            <button type="button" id="btn-run-redteam" class="btn btn-primary btn-sm">Lancer les tests</button>
+          </div>
+          <div class="kpi-grid" style="margin-bottom:1rem;">
+            <div class="kpi">
+              <span class="kpi-label">Score d’efficacité</span>
+              <span class="kpi-val ok" id="rt-score">—</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Attaques bloquées</span>
+              <span class="kpi-val" id="rt-blocked">—</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Faux positifs</span>
+              <span class="kpi-val" id="rt-fp">—</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Catégorie</th>
+                  <th>Langue</th>
+                  <th>Attendu</th>
+                  <th>Obtenu</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody id="redteam-tbody">
+                <tr><td colspan="6" class="empty">Cliquez sur « Lancer les tests » pour évaluer le moteur Bastion.</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
@@ -1757,6 +1802,31 @@
             + `<span>Source : ${esc(data.source)}</span>`;
         } catch (err) {
           sumEl.textContent = err.message || t("errServer");
+        }
+      });
+
+      document.getElementById("btn-run-redteam").addEventListener("click", async () => {
+        const tbody = document.getElementById("redteam-tbody");
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">Exécution en cours…</td></tr>`;
+        try {
+          const data = await api("/api/redteam/run", { method: "POST" });
+          const scoreEl = document.getElementById("rt-score");
+          scoreEl.textContent = `${data.score_percent}%`;
+          scoreEl.className = "kpi-val " + (data.score_percent === 100 ? "ok" : "cr");
+          document.getElementById("rt-blocked").textContent = `${data.blocked_attacks} / ${data.total_attacks}`;
+          const fpEl = document.getElementById("rt-fp");
+          fpEl.textContent = `${data.false_positives}`;
+          fpEl.className = "kpi-val " + (data.false_positives === 0 ? "ok" : "cr");
+          tbody.innerHTML = (data.results || []).map((r) => `<tr>
+            <td class="cell-mono">${esc(r.id)}</td>
+            <td class="cell-mono">${esc(r.category)}</td>
+            <td class="cell-mono">${esc(r.lang)}</td>
+            <td><span class="badge cy">${esc(r.expected)}</span></td>
+            <td><span class="badge ${esc(badgeClass(r.actual))}">${esc(r.actual)}</span></td>
+            <td><span class="badge ${r.passed ? "ok" : "blk"}">${r.passed ? "Réussi" : "Échec"}</span></td>
+          </tr>`).join("");
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="6" class="empty">${esc(err.message || t("errServer"))}</td></tr>`;
         }
       });
 
