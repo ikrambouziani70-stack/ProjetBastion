@@ -29,6 +29,9 @@ PORT = int(os.environ.get("BASTION_PORT") or os.environ.get("PORT") or "8000")
 DEMO_MODE = os.environ.get("BASTION_DEMO_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
 FORCE_SECURE_COOKIE = os.environ.get("BASTION_HTTPS", "0").strip().lower() in ("1", "true", "yes", "on")
 TRUST_PROXY = os.environ.get("BASTION_TRUST_PROXY", "0").strip().lower() in ("1", "true", "yes", "on")
+AI_MODE = os.environ.get("BASTION_AI_MODE", "off").strip().lower()
+if AI_MODE not in ("off", "local", "api"):
+    AI_MODE = "off"
 GENESIS_HASH = "0" * 64
 SESSION_TTL_HOURS = 12
 MAX_BODY_BYTES = 262_144  # 256 Ko
@@ -375,6 +378,86 @@ def iban_mod97(compact: str) -> bool:
     rearr = compact[4:] + compact[:4]
     conv = "".join(str(ord(c) - 55) if c.isalpha() else c for c in rearr)
     return int(conv) % 97 == 1
+
+
+def sanitize_for_copilot(text: str) -> str:
+    """Masque toute donnée sensible (IBAN, carte, clé API, Bearer, mot de passe) et caractères invisibles."""
+    clean = INVISIBLE_CHARS_RE.sub("", str(text or ""))
+    clean = re.sub(r"\s+", " ", clean).strip()
+
+    def _mask_iban(m):
+        c = re.sub(r"[\s-]", "", m.group(0)).upper()
+        if re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", c):
+            expected_len = IBAN_COUNTRY_LENGTHS.get(c[:2])
+            if iban_mod97(c) or (expected_len and len(c) == expected_len):
+                return f"{c[:4]} **** **** {c[-4:]}"
+        return m.group(0)
+
+    def _mask_card(m):
+        d = re.sub(r"[ -]", "", m.group(0))
+        if luhn_check(d):
+            return f"**** **** **** {d[-4:]}"
+        return m.group(0)
+
+    masked = IBAN_GROUPED_RE.sub(_mask_iban, clean)
+    masked = IBAN_COMPACT_RE.sub(_mask_iban, masked)
+    masked = CARD_RE.sub(_mask_card, masked)
+    masked = API_KEY_RE.sub(lambda m: m.group(0)[:6] + "****[MASQUE]", masked)
+    masked = BEARER_RE.sub("Bearer [MASQUE]", masked)
+    masked = PASSWORD_RE.sub(r"\1: [MASQUE]", masked)
+    return masked
+
+
+def explain_event(event_type: str, action_type: str, destination: str, verdict: str, reason: str) -> dict:
+    """Copilote d'audit : explication déterministe locale sur données déjà masquées."""
+    safe_event = sanitize_for_copilot(event_type)
+    safe_action = sanitize_for_copilot(action_type)
+    safe_dest = sanitize_for_copilot(destination)
+    safe_verdict = sanitize_for_copilot(verdict).upper()
+    safe_reason = sanitize_for_copilot(reason)
+    hay = f"{safe_event} {safe_action} {safe_dest} {safe_reason}".lower()
+
+    if "kill_switch" in hay or "!stop" in hay:
+        return {
+            "summary": "Le coupe-circuit d’urgence (!STOP) a suspendu l’action demandée pour protéger vos données.",
+            "risk": "critique",
+            "action": "Activer !STOP",
+            "source": "rules",
+        }
+    if any(k in hay for k in ("injection", "jailbreak", "system prompt", "regras", "تجاهل")):
+        return {
+            "summary": f"Une tentative de détournement des instructions de l’IA a été repérée sur {safe_action} (destination : {safe_dest}).",
+            "risk": "critique",
+            "action": "Activer !STOP",
+            "source": "rules",
+        }
+    if any(k in hay for k in ("iban", "carte", "luhn", "bancaire", "cle_api", "mot_de_passe", "secret", "bearer")):
+        return {
+            "summary": f"Une donnée sensible (coordonnées bancaires ou secret) a été détectée et masquée avant envoi vers {safe_dest}.",
+            "risk": "critique",
+            "action": "Bloquer",
+            "source": "rules",
+        }
+    if safe_verdict in ("BLOQUE", "BLOQUEE", "ALERTE"):
+        return {
+            "summary": f"L’action {safe_action} vers {safe_dest} a été stoppée par la politique de sécurité : {safe_reason}.",
+            "risk": "critique" if safe_verdict in ("BLOQUE", "BLOQUEE") else "modere",
+            "action": "Bloquer",
+            "source": "rules",
+        }
+    if safe_verdict in ("EN_ATTENTE", "APPROUVER"):
+        return {
+            "summary": f"L’action {safe_action} vers {safe_dest} attend votre validation humaine avant exécution ({safe_reason}).",
+            "risk": "modere",
+            "action": "Surveiller",
+            "source": "rules",
+        }
+    return {
+        "summary": f"Événement {safe_event} ({safe_action}) vers {safe_dest} traité normalement : {safe_reason}.",
+        "risk": "faible",
+        "action": "Approuver",
+        "source": "rules",
+    }
 
 
 def analyze_action(action_type: str, destination: str, payload: str, rules: list, kill_switch: bool) -> dict:
@@ -1115,6 +1198,43 @@ class BastionHandler(BaseHTTPRequestHandler):
                     return self.send_json(403, {"error": "Réservé à l’administrateur."})
                 seed_database(conn, reset_only_demo=True)
                 return self.send_json(200, {"ok": True})
+
+            if path == "/api/copilot/explain":
+                audit_id = body.get("audit_id")
+                approval_id = body.get("approval_id")
+                if audit_id is not None:
+                    try:
+                        aid = int(audit_id)
+                    except (TypeError, ValueError):
+                        return self.send_json(400, {"error": "audit_id invalide."})
+                    row = conn.execute(
+                        "SELECT id, event_type, action_type, destination, verdict, reason FROM audit_logs WHERE id = ?",
+                        (aid,),
+                    ).fetchone()
+                    if not row:
+                        return self.send_json(404, {"error": "Entrée d’audit introuvable."})
+                    result = explain_event(
+                        row["event_type"], row["action_type"], row["destination"], row["verdict"], row["reason"]
+                    )
+                    result["ref"] = {"type": "audit", "id": row["id"]}
+                    return self.send_json(200, result)
+                if approval_id is not None:
+                    try:
+                        apid = int(approval_id)
+                    except (TypeError, ValueError):
+                        return self.send_json(400, {"error": "approval_id invalide."})
+                    row = conn.execute(
+                        "SELECT id, action_type, destination, status, reason FROM approvals WHERE id = ?",
+                        (apid,),
+                    ).fetchone()
+                    if not row:
+                        return self.send_json(404, {"error": "Demande d’approbation introuvable."})
+                    result = explain_event(
+                        "APPROBATION", row["action_type"], row["destination"], row["status"], row["reason"]
+                    )
+                    result["ref"] = {"type": "approval", "id": row["id"]}
+                    return self.send_json(200, result)
+                return self.send_json(400, {"error": "audit_id ou approval_id requis."})
 
         return self.send_json(404, {"error": "Route introuvable."})
 

@@ -312,6 +312,47 @@ class TestSecurityProdServer(unittest.TestCase):
                 )
                 self.assertEqual(status, 403)
 
+    def test_copilot_requires_auth(self):
+        status, _, _ = http_request(
+            self.port,
+            "POST",
+            "/api/copilot/explain",
+            {"audit_id": 1},
+        )
+        self.assertEqual(status, 401)
+
+    def test_copilot_explain_off_mode_returns_rules_json(self):
+        cookie = self._login_admin()
+        status, _, raw = http_request(
+            self.port,
+            "POST",
+            "/api/copilot/explain",
+            {"audit_id": 1},
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(raw.decode("utf-8"))
+        for key in ("summary", "risk", "action", "source"):
+            self.assertIn(key, data)
+        self.assertEqual(data["source"], "rules")
+        self.assertIn(data["risk"], ("faible", "modere", "critique"))
+        self.assertIn(data["action"], ("Approuver", "Bloquer", "Surveiller", "Activer !STOP"))
+
+    def test_copilot_masks_sensitive_data(self):
+        iban = "FR76 3000 6000 0112 3456 7890 189"
+        card = "4532 0151 1283 0366"
+        res = server.explain_event(
+            "ANALYSE_IA",
+            "EMAIL_EXT",
+            "externe@example.com",
+            "BLOQUE",
+            f"IBAN {iban} et carte {card}",
+        )
+        serialized = json.dumps(res)
+        self.assertNotIn("3000 6000", serialized)
+        self.assertNotIn("0151 1283", serialized)
+        self.assertEqual(res["source"], "rules")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -656,6 +656,43 @@
     .footer-links { display: flex; gap: 1.25rem; }
     .footer-links a { color: var(--mist); text-decoration: none; }
     .footer-links a:hover { color: var(--bone); }
+    .copilot-panel {
+      margin: 0.75rem 0 1.25rem;
+      padding: 0.95rem 1.15rem;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .copilot-panel[hidden] { display: none; }
+    .copilot-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .copilot-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--cyan);
+    }
+    .copilot-summary {
+      font-size: 0.88rem;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+    .copilot-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--ash);
+    }
   </style>
 </head>
 <body>
@@ -745,6 +782,15 @@
         </button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-rules" data-tab="rules" data-i18n="tabRules">Règles &amp; Assistants</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-audit" data-tab="audit" data-i18n="tabAudit">Audit SHA-256</button>
+      </div>
+
+      <div id="copilot-panel" class="copilot-panel" hidden role="region" aria-live="polite" aria-label="Copilote d’audit">
+        <div class="copilot-head">
+          <span class="copilot-title">Copilote d’audit</span>
+          <button type="button" id="copilot-close" class="btn btn-sm">Fermer</button>
+        </div>
+        <div id="copilot-summary" class="copilot-summary"></div>
+        <div id="copilot-meta" class="copilot-meta"></div>
       </div>
 
       <!-- Onglet 1 : Vue d'ensemble -->
@@ -1337,8 +1383,9 @@
               ? `<div class="toolbar-group">
                    <button type="button" class="btn btn-emerald btn-sm" data-ap-id="${esc(ap.id)}" data-ap-dec="approuvee">${esc(t("btnApprove"))}</button>
                    <button type="button" class="btn btn-danger btn-sm" data-ap-id="${esc(ap.id)}" data-ap-dec="bloquee">${esc(t("btnBlock"))}</button>
+                   <button type="button" class="btn btn-sm" data-copilot-approval="${esc(ap.id)}">Expliquer</button>
                  </div>`
-              : "—";
+              : `<button type="button" class="btn btn-sm" data-copilot-approval="${esc(ap.id)}">Expliquer</button>`;
             return `<tr>
               <td class="cell-mono">#${esc(ap.id)}</td>
               <td><div class="cell-main">${esc(ap.assistant_name)}</div></td>
@@ -1401,7 +1448,12 @@
             <td>${esc(l.reason)}</td>
             <td><span class="badge ${esc(badgeClass(l.verdict))}">${esc(l.verdict)}</span></td>
             <td><span class="hash-pill prev" title="${esc(l.prev_hash)}">${esc(shortHash(l.prev_hash))}</span></td>
-            <td><span class="hash-pill" title="${esc(l.entry_hash)}">${esc(shortHash(l.entry_hash))}</span></td>
+            <td>
+              <div class="toolbar-group">
+                <span class="hash-pill" title="${esc(l.entry_hash)}">${esc(shortHash(l.entry_hash))}</span>
+                <button type="button" class="btn btn-sm" data-copilot-audit="${esc(l.id)}">Expliquer</button>
+              </div>
+            </td>
           </tr>`).join("");
         }
       }
@@ -1674,6 +1726,37 @@
           await loadState(false);
         } catch (err) {
           showToast(err.message, "err");
+        }
+      });
+
+      document.getElementById("copilot-close").addEventListener("click", () => {
+        document.getElementById("copilot-panel").hidden = true;
+      });
+
+      document.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-copilot-audit], [data-copilot-approval]");
+        if (!btn) return;
+        const payload = btn.dataset.copilotAudit
+          ? { audit_id: Number(btn.dataset.copilotAudit) }
+          : { approval_id: Number(btn.dataset.copilotApproval) };
+        const panel = document.getElementById("copilot-panel");
+        const sumEl = document.getElementById("copilot-summary");
+        const metaEl = document.getElementById("copilot-meta");
+        panel.hidden = false;
+        sumEl.textContent = "Analyse en cours…";
+        metaEl.textContent = "";
+        try {
+          const data = await api("/api/copilot/explain", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          const riskCls = data.risk === "critique" ? "blk" : (data.risk === "modere" ? "cy" : "ok");
+          sumEl.textContent = data.summary || "";
+          metaEl.innerHTML = `<span class="badge ${riskCls}">Risque : ${esc(data.risk)}</span>`
+            + `<span class="badge cy">Action conseillée : ${esc(data.action)}</span>`
+            + `<span>Source : ${esc(data.source)}</span>`;
+        } catch (err) {
+          sumEl.textContent = err.message || t("errServer");
         }
       });
 
