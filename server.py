@@ -53,6 +53,7 @@ STATIC_FILES = {
     "/icon-512-maskable.png": ("icon-512-maskable.png", "image/png"),
     "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
+    "/bastion-fx.js": ("bastion-fx.js", "application/javascript; charset=utf-8"),
 }
 
 BLOCKED_STATIC_EXTENSIONS = (".py", ".pyc", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".env", ".log", ".bak")
