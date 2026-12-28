@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="Bastion">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --void: #08080a;
@@ -957,6 +957,15 @@
       border-color: rgba(56, 189, 248, 0.45);
       box-shadow: 0 2px 12px rgba(56, 189, 248, 0.14);
     }
+    :root {
+      --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    body, button, input, select, textarea { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+    h1, h2, h3, .brand { font-family: var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+    .mono, code, pre { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .kpi, .kpi-value, .rt-score, table td, time { font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
@@ -2203,6 +2212,6 @@
       loadState(true);
     })();
   </script>
-  <script src="bastion-fx.js?v=6" defer></script>
+  <script src="bastion-fx.js?v=7" defer></script>
 </body>
 </html>

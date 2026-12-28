@@ -8,12 +8,17 @@
   const BastionAudio = (() => {
     let ctx = null;
     let master = null;
+    let compressor = null;
     let enabled = true;
     const lastPlayed = Object.create(null);
 
     try {
       const saved = localStorage.getItem(SOUND_KEY);
-      if (saved === "0") enabled = false;
+      if (saved === null) {
+        localStorage.setItem(SOUND_KEY, "on");
+      } else if (saved === "0" || saved === "off") {
+        enabled = false;
+      }
     } catch {}
 
     function ensureContext() {
@@ -23,17 +28,36 @@
       if (!ctx) {
         try {
           ctx = new AC();
+          compressor = ctx.createDynamicsCompressor();
+          compressor.threshold.value = -14;
+          compressor.knee.value = 18;
+          compressor.ratio.value = 6;
+          compressor.attack.value = 0.003;
+          compressor.release.value = 0.12;
+
           master = ctx.createGain();
-          master.gain.value = 0.085;
+          master.gain.value = 0.35;
+
+          compressor.connect(master);
           master.connect(ctx.destination);
-        } catch {
+        } catch (err) {
+          console.warn("[BastionAudio]", err);
           return null;
         }
       }
-      if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
       return ctx;
+    }
+
+    function withRunningContext(fn) {
+      const c = ensureContext();
+      if (!c || !compressor) return;
+      if (c.state === "running") {
+        fn(c);
+      } else {
+        c.resume().then(() => {
+          if (enabled && c.state === "running") fn(c);
+        }).catch((err) => console.warn("[BastionAudio]", err));
+      }
     }
 
     function canPlay(name) {
@@ -49,44 +73,57 @@
       return 1 + (Math.random() * 0.05 - 0.025);
     }
 
-    function tone({ type = "sine", from = 440, to = 440, dur = 0.04, gain = 0.5, filterFreq = 1800, filterType = "lowpass", delay = 0 }) {
-      const c = ensureContext();
-      if (!c || !master) return;
-      try {
-        const now = c.currentTime + delay;
-        const osc = c.createOscillator();
-        const filt = c.createBiquadFilter();
-        const g = c.createGain();
+    function tone({ type = "sine", from = 640, to = 640, dur = 0.06, gain = 0.65, filterFreq = 4200, filterType = "lowpass", delay = 0 }) {
+      withRunningContext((c) => {
+        try {
+          const now = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const filt = c.createBiquadFilter();
+          const g = c.createGain();
 
-        osc.type = type;
-        osc.frequency.setValueAtTime(from * jitter(), now);
-        if (to !== from) {
-          osc.frequency.exponentialRampToValueAtTime(Math.max(40, to * jitter()), now + dur);
+          osc.type = type;
+          osc.frequency.setValueAtTime(from * jitter(), now);
+          if (to !== from) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(60, to * jitter()), now + dur);
+          }
+
+          filt.type = filterType;
+          filt.frequency.setValueAtTime(filterFreq, now);
+
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(gain, now + Math.min(0.006, dur * 0.2));
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          osc.connect(filt);
+          filt.connect(g);
+          g.connect(compressor);
+
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        } catch (err) {
+          console.warn("[BastionAudio]", err);
         }
-
-        filt.type = filterType;
-        filt.frequency.setValueAtTime(filterFreq, now);
-
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(gain, now + Math.min(0.008, dur * 0.25));
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-        osc.connect(filt);
-        filt.connect(g);
-        g.connect(master);
-
-        osc.start(now);
-        osc.stop(now + dur + 0.015);
-      } catch {}
+      });
     }
+
+    // Unlock in capture phase on first user gesture
+    function unlock() {
+      const c = ensureContext();
+      if (c && c.state === "suspended") {
+        c.resume().catch((err) => console.warn("[BastionAudio]", err));
+      }
+    }
+    ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
+      document.addEventListener(evt, unlock, { capture: true, passive: true, once: true });
+    });
 
     return {
       isEnabled() { return enabled; },
       setEnabled(val, confirmSound = false) {
         enabled = Boolean(val);
-        try { localStorage.setItem(SOUND_KEY, enabled ? "1" : "0"); } catch {}
+        try { localStorage.setItem(SOUND_KEY, enabled ? "on" : "off"); } catch {}
         if (enabled && confirmSound) {
-          this.click();
+          this.success();
         }
         return enabled;
       },
@@ -95,33 +132,38 @@
       },
       click() {
         if (!canPlay("click")) return;
-        tone({ type: "triangle", from: 640, to: 190, dur: 0.024, gain: 0.55, filterFreq: 1600 });
+        tone({ type: "triangle", from: 920, to: 320, dur: 0.055, gain: 0.72, filterFreq: 4200 });
       },
       tab() {
         if (!canPlay("tab")) return;
-        tone({ type: "sine", from: 520, to: 680, dur: 0.018, gain: 0.36, filterFreq: 2200 });
+        tone({ type: "sine", from: 1150, to: 580, dur: 0.045, gain: 0.58, filterFreq: 4800 });
       },
       pop() {
         if (!canPlay("pop")) return;
-        tone({ type: "sine", from: 320, to: 520, dur: 0.055, gain: 0.42, filterFreq: 1800 });
+        tone({ type: "sine", from: 640, to: 1080, dur: 0.095, gain: 0.64, filterFreq: 5000 });
       },
       success() {
         if (!canPlay("success")) return;
-        tone({ type: "sine", from: 523.25, to: 523.25, dur: 0.16, gain: 0.4, filterFreq: 2000, delay: 0 });
-        tone({ type: "sine", from: 783.99, to: 783.99, dur: 0.23, gain: 0.42, filterFreq: 2000, delay: 0.065 });
+        tone({ type: "sine", from: 523.25, to: 523.25, dur: 0.22, gain: 0.55, filterFreq: 4600, delay: 0 });
+        tone({ type: "triangle", from: 783.99, to: 783.99, dur: 0.32, gain: 0.58, filterFreq: 5200, delay: 0.08 });
       },
       blocked() {
         if (!canPlay("blocked")) return;
-        tone({ type: "triangle", from: 185, to: 110, dur: 0.11, gain: 0.62, filterFreq: 680 });
+        tone({ type: "triangle", from: 340, to: 180, dur: 0.16, gain: 0.78, filterFreq: 3600, delay: 0 });
+        tone({ type: "sine", from: 1200, to: 720, dur: 0.045, gain: 0.38, filterFreq: 4800, delay: 0.01 });
       },
       error() {
         if (!canPlay("error")) return;
-        tone({ type: "triangle", from: 240, to: 175, dur: 0.085, gain: 0.5, filterFreq: 850, delay: 0 });
-        tone({ type: "triangle", from: 210, to: 155, dur: 0.095, gain: 0.52, filterFreq: 800, delay: 0.11 });
+        tone({ type: "triangle", from: 320, to: 220, dur: 0.11, gain: 0.68, filterFreq: 3600, delay: 0 });
+        tone({ type: "triangle", from: 280, to: 195, dur: 0.13, gain: 0.72, filterFreq: 3600, delay: 0.11 });
       },
       killswitch() {
         if (!canPlay("killswitch")) return;
-        tone({ type: "sawtooth", from: 300, to: 68, dur: 0.24, gain: 0.58, filterFreq: 520 });
+        tone({ type: "sawtooth", from: 420, to: 115, dur: 0.38, gain: 0.72, filterFreq: 3600, delay: 0 });
+      },
+      test() {
+        this.success();
+        return { enabled, state: ctx ? ctx.state : "uninitialized", masterGain: master ? master.gain.value : null };
       },
     };
   })();
