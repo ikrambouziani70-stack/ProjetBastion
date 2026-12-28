@@ -8,15 +8,15 @@
   const BastionAudio = (() => {
     let ctx = null;
     let master = null;
-    let compressor = null;
     let enabled = true;
+    let lastError = null;
     const lastPlayed = Object.create(null);
 
     try {
       const saved = localStorage.getItem(SOUND_KEY);
       if (saved === null) {
         localStorage.setItem(SOUND_KEY, "on");
-      } else if (saved === "0" || saved === "off") {
+      } else if (saved === "0" || saved === "off" || saved === "false") {
         enabled = false;
       }
     } catch {}
@@ -28,19 +28,11 @@
       if (!ctx) {
         try {
           ctx = new AC();
-          compressor = ctx.createDynamicsCompressor();
-          compressor.threshold.value = -14;
-          compressor.knee.value = 18;
-          compressor.ratio.value = 6;
-          compressor.attack.value = 0.003;
-          compressor.release.value = 0.12;
-
           master = ctx.createGain();
-          master.gain.value = 0.35;
-
-          compressor.connect(master);
+          master.gain.value = 0.4;
           master.connect(ctx.destination);
         } catch (err) {
+          lastError = String(err);
           console.warn("[BastionAudio]", err);
           return null;
         }
@@ -50,13 +42,16 @@
 
     function withRunningContext(fn) {
       const c = ensureContext();
-      if (!c || !compressor) return;
+      if (!c || !master) return;
       if (c.state === "running") {
         fn(c);
       } else {
         c.resume().then(() => {
           if (enabled && c.state === "running") fn(c);
-        }).catch((err) => console.warn("[BastionAudio]", err));
+        }).catch((err) => {
+          lastError = String(err);
+          console.warn("[BastionAudio]", err);
+        });
       }
     }
 
@@ -94,13 +89,14 @@
           g.gain.linearRampToValueAtTime(gain, now + Math.min(0.006, dur * 0.2));
           g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
-          osc.connect(filt);
-          filt.connect(g);
-          g.connect(compressor);
+          osc.connect(g);
+          g.connect(filt);
+          filt.connect(master);
 
           osc.start(now);
           osc.stop(now + dur + 0.02);
         } catch (err) {
+          lastError = String(err);
           console.warn("[BastionAudio]", err);
         }
       });
@@ -164,6 +160,18 @@
       test() {
         this.success();
         return { enabled, state: ctx ? ctx.state : "uninitialized", masterGain: master ? master.gain.value : null };
+      },
+      debug() {
+        const info = {
+          state: ctx ? ctx.state : "uninitialized",
+          soundEnabled: enabled,
+          masterGain: master ? master.gain.value : null,
+          buttonMounted: Boolean(document.getElementById("bfx-sound-toggle")),
+          lastPlayed: Object.assign({}, lastPlayed),
+          lastError,
+        };
+        console.info("[BastionAudio][DEBUG]", info);
+        return info;
       },
     };
   })();
@@ -395,7 +403,7 @@
         target.appendChild(rip);
         rip.addEventListener("animationend", () => rip.remove(), { once: true });
       }
-    }, { passive: true });
+    }, { capture: true, passive: true });
   }
 
   function init() {
