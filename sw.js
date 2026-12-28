@@ -1,4 +1,4 @@
-const CACHE_NAME = "bastion-v4";
+const CACHE_NAME = "bastion-v5";
 const ASSETS = [
   "/",
   "/index.html",

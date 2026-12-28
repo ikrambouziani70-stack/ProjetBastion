@@ -87,9 +87,10 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
+      body::after, h1 { animation: none; }
+      .reveal-item { opacity: 1 !important; transform: none !important; }
+      .bento-card, .card, .hero-card, header, .btn-primary::after {
+        transition: opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
       }
     }
 
@@ -998,9 +999,7 @@
       transform: translateY(0);
     }
     @media (prefers-reduced-motion: reduce) {
-      body::after, h1 { animation: none !important; }
-      .reveal-item { opacity: 1 !important; transform: none !important; transition: none !important; }
-      .bento-card, .card, .hero-card, header, .btn-primary::after { transition: none !important; }
+      .reveal-item { opacity: 1 !important; transform: none !important; }
     }
   </style>
 </head>

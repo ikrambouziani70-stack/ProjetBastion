@@ -84,9 +84,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
+      .card, .kpi, .btn, .rt-progress-bar, tr.copilot-row-focus td {
+        transition: opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
       }
     }
 
@@ -767,19 +766,10 @@
       animation: bastionRowIn 0.26s ease both;
     }
     @media (prefers-reduced-motion: reduce) {
-      .env-pill .dot,
-      .panel.active .card,
-      .panel.active .kpi,
-      .copilot-panel:not([hidden]),
-      .rt-row-in,
       body::after,
-      .env-pill .dot::after,
-      #btn-killswitch,
-      .rt-scanline {
-        animation: none !important;
-      }
-      .card, .kpi, .btn, .rt-progress-bar, tr.copilot-row-focus td {
-        transition: none !important;
+      .rt-scanline,
+      .env-pill .dot::after {
+        animation: none;
       }
     }
 
