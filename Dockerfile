@@ -25,6 +25,7 @@ COPY --chown=bastion:bastion \
     icon-512-maskable.png \
     manifest.json \
     sw.js \
+    bastion-fx.js \
     ./
 
 USER bastion
