@@ -1024,6 +1024,9 @@
         <p id="auth-err" class="mono" style="color:var(--crimson); font-size:0.79rem; margin:0; min-height:1rem;" role="alert"></p>
         <button type="submit" class="btn btn-primary" data-i18n="btnSignIn">Se connecter</button>
       </form>
+      <div style="margin-top:0.85rem; padding-top:0.85rem; border-top:1px solid var(--line, rgba(255,255,255,0.1)); display:flex; flex-direction:column; gap:0.4rem;">
+        <button type="button" id="btn-guest-login" class="btn" style="width:100%;">Explorer en mode visiteur</button>
+      </div>
     </section>
 
     <!-- Console principale -->
@@ -1034,6 +1037,7 @@
           <div id="console-meta" class="console-sub"></div>
         </div>
         <div class="toolbar-group">
+          <span id="viewer-badge" class="env-pill" hidden style="font-size:0.75rem; opacity:0.9;">Mode visiteur · Lecture seule</span>
           <button type="button" id="btn-refresh" class="btn btn-sm" data-i18n="btnRefresh">Actualiser</button>
           <a href="index.html" class="btn btn-sm" data-i18n="navHome">Accueil</a>
         </div>
@@ -1636,13 +1640,15 @@
       function renderAll(st) {
         appState = st;
         const isAdmin = st.user && st.user.role === "admin";
+        const isViewer = st.user && st.user.role === "viewer";
         const ks = Boolean(st.kill_switch);
 
         document.getElementById("auth-view").hidden = true;
         document.getElementById("console-view").hidden = false;
         document.getElementById("btn-logout").hidden = false;
-        document.getElementById("btn-killswitch").hidden = ks;
-        document.getElementById("btn-reactivate").hidden = !ks;
+        document.getElementById("viewer-badge").hidden = !isViewer;
+        document.getElementById("btn-killswitch").hidden = ks || isViewer;
+        document.getElementById("btn-reactivate").hidden = !ks || isViewer;
         document.getElementById("kill-banner").hidden = !ks;
         document.getElementById("admin-audit-tools").hidden = !(isAdmin && st.demo_mode !== false);
 
@@ -1847,6 +1853,21 @@
           errEl.textContent = err.message || t("errCreds");
         }
       });
+
+      // Mode visiteur (sandbox lecture seule)
+      const guestBtn = document.getElementById("btn-guest-login");
+      if (guestBtn) {
+        guestBtn.addEventListener("click", async () => {
+          const errEl = document.getElementById("auth-err");
+          errEl.textContent = "";
+          try {
+            await api("/api/auth/guest", { method: "POST", body: JSON.stringify({}) });
+            await loadState(true);
+          } catch (err) {
+            errEl.textContent = err.message || t("errServer");
+          }
+        });
+      }
 
       // Logout
       document.getElementById("btn-logout").addEventListener("click", async () => {

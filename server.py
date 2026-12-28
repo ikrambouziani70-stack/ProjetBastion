@@ -29,6 +29,7 @@ os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
 HOST = os.environ.get("BASTION_HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 PORT = int(os.environ.get("BASTION_PORT") or os.environ.get("PORT") or "8000")
 DEMO_MODE = os.environ.get("BASTION_DEMO_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
+PUBLIC_SANDBOX = os.environ.get("BASTION_PUBLIC_SANDBOX", "1").strip().lower() not in ("0", "false", "no", "off")
 FORCE_SECURE_COOKIE = os.environ.get("BASTION_HTTPS", "0").strip().lower() in ("1", "true", "yes", "on")
 TRUST_PROXY = os.environ.get("BASTION_TRUST_PROXY", "0").strip().lower() in ("1", "true", "yes", "on")
 AI_MODE = os.environ.get("BASTION_AI_MODE", "off").strip().lower()
@@ -61,8 +62,10 @@ BLOCKED_STATIC_PREFIXES = ("/bastion/", "/__pycache__/", "/.")
 _RATE_LOCK = threading.Lock()
 _FAILED_LOGINS: dict[str, list[float]] = defaultdict(list)
 _FAILED_PINS: dict[str, list[float]] = defaultdict(list)
+_GUEST_LOGINS: dict[str, list[float]] = defaultdict(list)
 LOGIN_MAX_ATTEMPTS = 8
 PIN_MAX_ATTEMPTS = 5
+GUEST_MAX_ATTEMPTS = 20
 RATE_WINDOW_SECONDS = 60.0
 
 INJECTION_PATTERN = (
@@ -156,6 +159,17 @@ VALID_ACTION_TYPES = {
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _clean_env_value(raw: str | None) -> str:
+    val = (raw or "").strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        val = val[1:-1].strip()
+    return val
+
+
+def _clean_env_email(raw: str | None) -> str:
+    return _clean_env_value(raw).lower()
 
 
 def hash_secret(value: str, salt: str = "") -> tuple[str, str]:
@@ -767,8 +781,8 @@ def seed_database(conn: sqlite3.Connection, reset_only_demo: bool = False) -> No
                 conn.execute("INSERT INTO users (full_name, email, role, pw_hash, pw_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                              ("Enseignant Testeur", "prof@bastion.local", "auditeur", prof_h, prof_s, ts))
             else:
-                admin_email = (os.environ.get("BASTION_ADMIN_EMAIL") or "").strip().lower()
-                admin_pw = os.environ.get("BASTION_ADMIN_PASSWORD") or ""
+                admin_email = _clean_env_email(os.environ.get("BASTION_ADMIN_EMAIL"))
+                admin_pw = _clean_env_value(os.environ.get("BASTION_ADMIN_PASSWORD"))
                 if not admin_email or "@" not in admin_email or len(admin_pw) < 12:
                     raise RuntimeError(
                         "BASTION_DEMO_MODE=0 : définissez BASTION_ADMIN_EMAIL et "
@@ -776,12 +790,12 @@ def seed_database(conn: sqlite3.Connection, reset_only_demo: bool = False) -> No
                     )
             admin_h, admin_s = hash_secret(admin_pw)
             conn.execute("INSERT INTO users (full_name, email, role, pw_hash, pw_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                         (os.environ.get("BASTION_ADMIN_NAME", "Admin Bastion"), admin_email, "admin", admin_h, admin_s, ts))
+                         (_clean_env_value(os.environ.get("BASTION_ADMIN_NAME")) or "Admin Bastion", admin_email, "admin", admin_h, admin_s, ts))
         if not conn.execute("SELECT value FROM settings WHERE key='pin_hash'").fetchone():
             if DEMO_MODE:
                 pin_value = "1234"
             else:
-                pin_value = (os.environ.get("BASTION_STOP_PIN") or "").strip()
+                pin_value = _clean_env_value(os.environ.get("BASTION_STOP_PIN"))
                 if len(pin_value) < 4:
                     raise RuntimeError(
                         "BASTION_DEMO_MODE=0 : définissez BASTION_STOP_PIN (4 caractères min.) avant le démarrage."
@@ -1045,7 +1059,7 @@ class BastionHandler(BaseHTTPRequestHandler):
         with contextlib.closing(get_db()) as conn:
             if path == "/api/auth/me":
                 u = self.current_user(conn)
-                return self.send_json(200, {"authenticated": bool(u), "user": u})
+                return self.send_json(200, {"authenticated": bool(u), "user": u, "public_sandbox": PUBLIC_SANDBOX})
 
             user = self.current_user(conn)
             if not user:
@@ -1055,6 +1069,8 @@ class BastionHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, verify_chain(conn))
 
             if path == "/api/audit/export":
+                if user["role"] == "viewer":
+                    return self.send_json(403, {"error": "Mode visiteur en lecture seule — export désactivé."})
                 qs = parse_qs(parsed.query)
                 fmt = (qs.get("format", ["json"])[0] or "json").strip().lower()
                 if fmt not in ("json", "csv"):
@@ -1117,6 +1133,7 @@ class BastionHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {
                     "user": user,
                     "demo_mode": DEMO_MODE,
+                    "public_sandbox": PUBLIC_SANDBOX,
                     "org_name": settings.get("org_name", "Bastion"),
                     "kill_switch": settings.get("kill_switch") == "1",
                     "integrity": verify_chain(conn),
@@ -1142,21 +1159,34 @@ class BastionHandler(BaseHTTPRequestHandler):
         client_ip = xff.split(",", 1)[0].strip() if xff else (self.client_address[0] if self.client_address else "unknown")
         with contextlib.closing(get_db()) as conn:
             if path == "/api/auth/login":
-                email = str(body.get("email") or "").strip().lower()
-                pw = str(body.get("password") or "")
+                raw_email = body.get("email")
+                raw_pw = body.get("password")
+                if not isinstance(raw_email, str) or not isinstance(raw_pw, str):
+                    print("[Bastion][AUTH] login_fail reason=invalid_payload email= pw_len=0", flush=True)
+                    return self.send_json(401, {"error": "Identifiants invalides."})
+                email = raw_email.strip().lower()
+                pw = raw_pw
                 user_key = f"{client_ip}|{email}"
                 if (_rate_is_limited(_FAILED_LOGINS, client_ip, LOGIN_MAX_ATTEMPTS)
                         or (email and _rate_is_limited(_FAILED_LOGINS, user_key, LOGIN_MAX_ATTEMPTS))):
+                    print(f"[Bastion][AUTH] login_fail reason=rate_limited email={email} pw_len={len(pw)}", flush=True)
                     return self.send_json(
                         429,
                         {"error": "Trop de tentatives. Patientez une minute."},
                         extra_headers={"Retry-After": str(int(RATE_WINDOW_SECONDS))},
                     )
                 u = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-                if not u or not verify_secret(pw, u["pw_hash"], u["pw_salt"]):
+                if not u:
                     _rate_record_failure(_FAILED_LOGINS, client_ip)
                     if email:
                         _rate_record_failure(_FAILED_LOGINS, user_key)
+                    print(f"[Bastion][AUTH] login_fail reason=email_not_found email={email} pw_len={len(pw)}", flush=True)
+                    return self.send_json(401, {"error": "Identifiants invalides."})
+                if not verify_secret(pw, u["pw_hash"], u["pw_salt"]):
+                    _rate_record_failure(_FAILED_LOGINS, client_ip)
+                    if email:
+                        _rate_record_failure(_FAILED_LOGINS, user_key)
+                    print(f"[Bastion][AUTH] login_fail reason=wrong_password email={email} pw_len={len(pw)}", flush=True)
                     return self.send_json(401, {"error": "Identifiants invalides."})
                 _rate_clear(_FAILED_LOGINS, client_ip)
                 _rate_clear(_FAILED_LOGINS, user_key)
@@ -1166,6 +1196,35 @@ class BastionHandler(BaseHTTPRequestHandler):
                 append_audit(conn, email, "CONNEXION", "AUTH_LOGIN", "Système", "AUTORISE", "Ouverture de session SQLite.")
                 conn.commit()
                 return self.send_json(200, {"token": tok, "user": {"id": u["id"], "full_name": u["full_name"], "email": u["email"], "role": u["role"]}}, cookie_token=tok)
+
+            if path == "/api/auth/guest":
+                if not PUBLIC_SANDBOX:
+                    return self.send_json(403, {"error": "Mode visiteur désactivé."})
+                if _rate_is_limited(_GUEST_LOGINS, client_ip, GUEST_MAX_ATTEMPTS):
+                    return self.send_json(
+                        429,
+                        {"error": "Trop de sessions visiteur. Patientez une minute."},
+                        extra_headers={"Retry-After": str(int(RATE_WINDOW_SECONDS))},
+                    )
+                _rate_record_failure(_GUEST_LOGINS, client_ip)
+                guest_email = "visiteur@bastion.local"
+                gu = conn.execute("SELECT * FROM users WHERE email = ?", (guest_email,)).fetchone()
+                if not gu:
+                    gh, gs = hash_secret(secrets.token_urlsafe(24))
+                    cur = conn.execute(
+                        "INSERT INTO users (full_name, email, role, pw_hash, pw_salt, created_at) VALUES (?, ?, 'viewer', ?, ?, ?)",
+                        ("Visiteur Sandbox", guest_email, gh, gs, now_iso()),
+                    )
+                    gu_id = cur.lastrowid
+                    gu_name = "Visiteur Sandbox"
+                else:
+                    gu_id = gu["id"]
+                    gu_name = gu["full_name"]
+                tok = secrets.token_urlsafe(32)
+                exp = (datetime.now(timezone.utc) + timedelta(hours=SESSION_TTL_HOURS)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                conn.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (tok, gu_id, exp))
+                conn.commit()
+                return self.send_json(200, {"token": tok, "user": {"id": gu_id, "full_name": gu_name, "email": guest_email, "role": "viewer"}}, cookie_token=tok)
 
             if path == "/api/auth/register":
                 name = str(body.get("full_name") or "").strip()[:100]
@@ -1213,6 +1272,8 @@ class BastionHandler(BaseHTTPRequestHandler):
                 if ast and ast["status"] == "pause" and res["verdict"] == "AUTORISE":
                     res["verdict"], res["risk_level"], res["risk_score"] = "EN_ATTENTE", "MOYEN", 50
                     res["reason"] = "Assistant en pause — validation manuelle requise."
+                if user["role"] == "viewer":
+                    return self.send_json(200, {"result": res, "sandbox": True})
                 ts = now_iso()
                 ast_name = ast["name"] if ast else aid
                 cur = conn.execute(
@@ -1236,6 +1297,8 @@ class BastionHandler(BaseHTTPRequestHandler):
 
             m = re.fullmatch(r"/api/approvals/(\d+)/decision", path)
             if m:
+                if user["role"] == "viewer":
+                    return self.send_json(403, {"error": "Mode visiteur en lecture seule."})
                 ap_id = int(m.group(1))
                 decision = body.get("decision")
                 if decision not in ("approuvee", "bloquee"):
@@ -1252,6 +1315,8 @@ class BastionHandler(BaseHTTPRequestHandler):
 
             m = re.fullmatch(r"/api/actions/(\d+)/rollback", path)
             if m:
+                if user["role"] == "viewer":
+                    return self.send_json(403, {"error": "Mode visiteur en lecture seule."})
                 aid = int(m.group(1))
                 act = conn.execute("SELECT * FROM actions WHERE id = ?", (aid,)).fetchone()
                 if not act:
@@ -1263,12 +1328,16 @@ class BastionHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True})
 
             if path == "/api/killswitch":
+                if user["role"] == "viewer":
+                    return self.send_json(403, {"error": "Mode visiteur en lecture seule."})
                 conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('kill_switch', '1')")
                 append_audit(conn, user["email"], "KILL_SWITCH", "!STOP", "Système", "BLOQUE", "Arrêt d’urgence activé.")
                 conn.commit()
                 return self.send_json(200, {"ok": True})
 
             if path == "/api/reactivate":
+                if user["role"] == "viewer":
+                    return self.send_json(403, {"error": "Mode visiteur en lecture seule."})
                 if _rate_is_limited(_FAILED_PINS, client_ip, PIN_MAX_ATTEMPTS):
                     return self.send_json(429, {"error": "Trop de codes PIN erronés. Patientez une minute."})
                 pin = str(body.get("pin") or "").strip()
@@ -1421,13 +1490,22 @@ class BastionHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    seeded = "no"
     with contextlib.closing(get_db()) as conn:
         init_schema(conn)
         if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
             seed_database(conn)
+            seeded = "yes"
             print("[Bastion] Base SQLite initialisée :", DB_PATH)
         else:
             sync_system_rules(conn)
+    _diag_email = _clean_env_email(os.environ.get("BASTION_ADMIN_EMAIL")) or ("admin@bastion.local" if DEMO_MODE else "")
+    _diag_pw_len = len(_clean_env_value(os.environ.get("BASTION_ADMIN_PASSWORD")))
+    print(
+        f"[Bastion][AUTH] admin_email={_diag_email} pw_len={_diag_pw_len} "
+        f"seeded={seeded} https={'1' if FORCE_SECURE_COOKIE else '0'} trust_proxy={'1' if TRUST_PROXY else '0'}",
+        flush=True,
+    )
     print(f"[Bastion] Serveur v1.1 actif sur http://{HOST}:{PORT} (BASTION_DEMO_MODE={'1' if DEMO_MODE else '0'})")
     if DEMO_MODE:
         print("[Bastion] Comptes démo locaux : admin@bastion.local / Bastion2026!  |  prof@bastion.local / Demo2026!  |  PIN !STOP : 1234")

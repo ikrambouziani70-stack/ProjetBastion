@@ -398,6 +398,65 @@ class TestSecurityProdServer(unittest.TestCase):
         conn.close()
         self.assertEqual(before, after)
 
+    def _login_guest(self) -> dict:
+        status, _, raw = http_request(self.port, "POST", "/api/auth/guest", {})
+        self.assertEqual(status, 200)
+        data = json.loads(raw.decode("utf-8"))
+        self.assertEqual(data["user"]["role"], "viewer")
+        return {"Authorization": f"Bearer {data['token']}"}
+
+    def test_env_normalization_and_email_login(self):
+        self.assertEqual(server._clean_env_value('  "MonSecret123!"  '), "MonSecret123!")
+        self.assertEqual(server._clean_env_value("  '9876'  "), "9876")
+        self.assertEqual(server._clean_env_email('  "Admin@Bastion.Test"  '), "admin@bastion.test")
+        # Login with uppercase and surrounding spaces
+        status, _, raw = http_request(
+            self.port,
+            "POST",
+            "/api/auth/login",
+            {"email": f"  {self.admin_email.upper()}  ", "password": self.admin_password},
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(raw.decode("utf-8"))
+        self.assertEqual(data["user"]["role"], "admin")
+
+    def test_guest_viewer_forbidden_on_admin_endpoints(self):
+        hdrs = self._login_guest()
+        for method, path, body in (
+            ("POST", "/api/killswitch", {}),
+            ("POST", "/api/reactivate", {"pin": "9876"}),
+            ("POST", "/api/assistants", {"name": "Rogue"}),
+            ("PATCH", "/api/rules/R-INJ-01", {"enabled": False}),
+            ("GET", "/api/audit/export?format=json", None),
+        ):
+            status, _, _ = http_request(self.port, method, path, body, headers=hdrs)
+            self.assertEqual(status, 403, f"Expected 403 for viewer on {method} {path}, got {status}")
+
+    def test_guest_viewer_can_run_redteam_without_polluting_audit_log(self):
+        conn = sqlite3.connect(self.db_path)
+        before = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+        conn.close()
+
+        hdrs = self._login_guest()
+        status, _, raw = http_request(self.port, "POST", "/api/redteam/run", {}, headers=hdrs)
+        self.assertEqual(status, 200)
+        data = json.loads(raw.decode("utf-8"))
+        self.assertGreater(data["total_attacks"], 0)
+
+        status2, _, _ = http_request(
+            self.port,
+            "POST",
+            "/api/actions/analyze",
+            {"assistant_id": "ast-docs", "action_type": "RESUMER_DOC", "destination": "Local", "payload": "Test visiteur"},
+            headers=hdrs,
+        )
+        self.assertEqual(status2, 200)
+
+        conn = sqlite3.connect(self.db_path)
+        after = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+        conn.close()
+        self.assertEqual(before, after)
+
 
 if __name__ == "__main__":
     unittest.main()
